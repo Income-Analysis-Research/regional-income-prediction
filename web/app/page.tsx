@@ -5,6 +5,25 @@ import { Calculator, TrendingUp, DollarSign, FileText, BarChart3, MapPin, Award,
 import { BarChart, Bar, PieChart, Pie, LineChart as RechartsLine, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts'
 
 type PredictionMethod = 'traditional' | 'ml' | 'hybrid' | 'compare'
+type Region = 'US' | 'INDIA'
+
+// India mock data
+const INDIA_STATES = [
+  'Maharashtra', 'Karnataka', 'Tamil Nadu', 'Kerala', 'Gujarat',
+  'Rajasthan', 'Uttar Pradesh', 'West Bengal', 'Delhi'
+]
+
+const INDIA_DISTRICTS: Record<string, string[]> = {
+  'Maharashtra': ['Mumbai', 'Pune', 'Nagpur', 'Nashik'],
+  'Karnataka': ['Bangalore Urban', 'Mysore', 'Mangalore'],
+  'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai'],
+  'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode'],
+  'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara'],
+  'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur'],
+  'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Agra', 'Varanasi'],
+  'West Bengal': ['Kolkata', 'Howrah', 'Darjeeling'],
+  'Delhi': ['Central Delhi', 'South Delhi', 'North Delhi']
+}
 
 // Helper function to generate mock visualizations
 const generateMockVisualizations = (income: number) => {
@@ -42,20 +61,55 @@ const generateMockVisualizations = (income: number) => {
 }
 
 export default function Home() {
+  // Region selection
+  const [region, setRegion] = useState<Region>('US')
+  
+  // US inputs
   const [zipcode, setZipcode] = useState('')
   const [selectedMethod, setSelectedMethod] = useState<PredictionMethod>('hybrid')
+  
+  // India inputs
+  const [indiaState, setIndiaState] = useState('')
+  const [indiaDistrict, setIndiaDistrict] = useState('')
+  
+  // Results
   const [prediction, setPrediction] = useState<any>(null)
   const [comparison, setComparison] = useState<any>(null)
   const [visualizations, setVisualizations] = useState<any>(null)
   const [loading, setLoading] = useState(false)
+  
+  // India-specific result
+  const [indiaResult, setIndiaResult] = useState<any>(null)
 
   const handlePredict = async () => {
     setLoading(true)
     setPrediction(null)
     setComparison(null)
     setVisualizations(null)
+    setIndiaResult(null)
 
     try {
+      // India prediction
+      if (region === 'INDIA') {
+        const response = await fetch('/api/predict-india', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state: indiaState, district: indiaDistrict }),
+        })
+
+        const result = await response.json()
+        
+        if (response.ok && result.success) {
+          setIndiaResult(result.data)
+        } else {
+          alert(result.error || result.hint || 'India prediction failed')
+        }
+        
+        setLoading(false)
+        return
+      }
+      
+      // US prediction (existing code)
       if (selectedMethod === 'compare') {
         // Compare all 3 methods
         const response = await fetch('/api/compare-methods', {
@@ -175,7 +229,62 @@ export default function Home() {
 
             {/* Input Form */}
             <div className="space-y-6">
-              {/* Method Selector */}
+              {/* Region Selector */}
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-3">
+                  <MapPin className="inline mr-1 h-4 w-4" />
+                  Region
+                </label>
+                <div className="grid grid-cols-2 gap-4">
+                  <button
+                    onClick={() => {
+                      setRegion('US')
+                      setIndiaState('')
+                      setIndiaDistrict('')
+                      setPrediction(null)
+                      setIndiaResult(null)
+                    }}
+                    className={`p-4 rounded-lg border-2 transition-all ${
+                      region === 'US'
+                        ? 'border-blue-600 bg-blue-600 text-white shadow-lg'
+                        : 'border-gray-300 bg-white text-gray-700 hover:border-blue-600'
+                    }`}
+                  >
+                    <div className="text-sm font-bold">🇺🇸 United States</div>
+                    <div className="text-xs mt-1 opacity-80">IRS ZIP-level Data</div>
+                  </button>
+                  
+                  <button
+                    onClick={() => {
+                      setRegion('INDIA')
+                      setZipcode('')
+                      setPrediction(null)
+                      setComparison(null)
+                      setIndiaResult(null)
+                    }}
+                    className={`p-4 rounded-lg border-2 transition-all ${
+                      region === 'INDIA'
+                        ? 'border-orange-600 bg-orange-600 text-white shadow-lg'
+                        : 'border-gray-300 bg-white text-gray-700 hover:border-orange-600'
+                    }`}
+                  >
+                    <div className="text-sm font-bold">🇮🇳 India</div>
+                    <div className="text-xs mt-1 opacity-80">District Proxy Data</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* India Disclaimer */}
+              {region === 'INDIA' && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
+                  <p className="text-sm text-orange-900">
+                    <strong>Note:</strong> India predictions use socioeconomic proxies and are reported as <strong>relative income indices (0-100)</strong>, not absolute income values.
+                  </p>
+                </div>
+              )}
+
+              {/* Method Selector - Only for US */}
+              {region === 'US' && (
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-3">
                   <Brain className="inline mr-1 h-4 w-4" />
@@ -273,27 +382,159 @@ export default function Home() {
                   <option value="94027">94027 - Atherton, CA (Silicon Valley)</option>
                 </select>
               </div>
+              )}
+
+              {/* India Inputs */}
+              {region === 'INDIA' && (
+                <>
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      State
+                    </label>
+                    <select
+                      value={indiaState}
+                      onChange={(e) => {
+                        setIndiaState(e.target.value)
+                        setIndiaDistrict('') // Reset district when state changes
+                      }}
+                      className="tax-input w-full text-lg cursor-pointer"
+                    >
+                      <option value="">Select a state...</option>
+                      {INDIA_STATES.map(state => (
+                        <option key={state} value={state}>{state}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      District
+                    </label>
+                    <select
+                      value={indiaDistrict}
+                      onChange={(e) => setIndiaDistrict(e.target.value)}
+                      className="tax-input w-full text-lg cursor-pointer"
+                      disabled={!indiaState}
+                    >
+                      <option value="">Select a district...</option>
+                      {indiaState && INDIA_DISTRICTS[indiaState]?.map(district => (
+                        <option key={district} value={district}>{district}</option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
 
               <button
                 onClick={handlePredict}
-                disabled={zipcode.length !== 5 || loading}
+                disabled={(region === 'US' && zipcode.length !== 5) || (region === 'INDIA' && (!indiaState || !indiaDistrict)) || loading}
                 className="tax-button w-full text-lg flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? (
                   <>
                     <div className="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" />
-                    <span>Analyzing Tax Data...</span>
+                    <span>{region === 'US' ? 'Analyzing Tax Data...' : 'Analyzing District Data...'}</span>
                   </>
                 ) : (
                   <>
                     <Calculator className="h-5 w-5" />
                     <span>
-                      {selectedMethod === 'compare' ? 'Compare All 3 Methods' : `Calculate ${selectedMethod === 'traditional' ? 'Traditional' : selectedMethod === 'ml' ? 'ML' : 'Hybrid'} Prediction`}
+                      {region === 'US' 
+                        ? (selectedMethod === 'compare' ? 'Compare All 3 Methods' : `Calculate ${selectedMethod === 'traditional' ? 'Traditional' : selectedMethod === 'ml' ? 'ML' : 'Hybrid'} Prediction`)
+                        : 'Predict Income Level'
+                      }
                     </span>
                   </>
                 )}
               </button>
             </div>
+
+            {/* India Results */}
+            {indiaResult && (
+              <div className="mt-8 pt-8 border-t-2 border-gray-200">
+                <div className="bg-gradient-to-r from-orange-600 to-orange-800 text-white rounded-xl p-6 shadow-lg mb-6">
+                  <h3 className="text-2xl font-bold mb-2">India Income Prediction Results</h3>
+                  <p className="text-orange-200">
+                    District: <span className="font-bold text-white">{indiaResult.district}, {indiaResult.state}</span>
+                  </p>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-6">
+                  {/* Income Level */}
+                  <div className="col-span-2 bg-gradient-to-r from-indigo-600 to-indigo-800 text-white rounded-xl p-6 shadow-lg">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-indigo-200 text-sm font-semibold uppercase">Estimated Income Level</p>
+                        <p className="text-5xl font-bold mt-2">
+                          {indiaResult.income_level}
+                        </p>
+                        <p className="text-indigo-200 mt-2">
+                          Relative Index: <span className="font-mono font-bold text-white">{indiaResult.income_index} / 100</span>
+                        </p>
+                      </div>
+                      <Award className="h-20 w-20 text-indigo-300 opacity-50" />
+                    </div>
+                  </div>
+
+                  {/* Model Confidence */}
+                  <div className="bg-purple-100 border-2 border-purple-400 rounded-lg p-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-600 uppercase">Model Confidence</p>
+                        <p className="text-4xl font-bold text-purple-700 mt-2">{indiaResult.confidence}</p>
+                        <p className="text-sm text-gray-600 mt-1">Score: {(indiaResult.confidence_score * 100).toFixed(0)}%</p>
+                      </div>
+                      <BarChart3 className="h-12 w-12 text-purple-600" />
+                    </div>
+                  </div>
+
+                  {/* Method */}
+                  <div className="bg-orange-100 border-2 border-orange-400 rounded-lg p-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-600 uppercase">Prediction Method</p>
+                        <p className="text-2xl font-bold text-orange-700 mt-2">{indiaResult.method}</p>
+                        <p className="text-sm text-gray-600 mt-1">District-level proxy features</p>
+                      </div>
+                      <Brain className="h-12 w-12 text-orange-600" />
+                    </div>
+                  </div>
+
+                  {/* Income Level Guide */}
+                  <div className="col-span-2 bg-gray-50 rounded-lg p-6 border-2 border-gray-200">
+                    <h4 className="font-bold text-gray-900 mb-3">Income Level Classification</h4>
+                    <div className="grid grid-cols-4 gap-4 text-center">
+                      <div className={`p-3 rounded-lg ${indiaResult.income_level === 'Low' ? 'bg-red-100 border-2 border-red-500' : 'bg-gray-100'}`}>
+                        <p className="text-sm font-bold text-gray-700">Low</p>
+                        <p className="text-xs text-gray-600">0-35</p>
+                      </div>
+                      <div className={`p-3 rounded-lg ${indiaResult.income_level === 'Middle' ? 'bg-yellow-100 border-2 border-yellow-500' : 'bg-gray-100'}`}>
+                        <p className="text-sm font-bold text-gray-700">Middle</p>
+                        <p className="text-xs text-gray-600">35-60</p>
+                      </div>
+                      <div className={`p-3 rounded-lg ${indiaResult.income_level === 'Upper-Middle' ? 'bg-blue-100 border-2 border-blue-500' : 'bg-gray-100'}`}>
+                        <p className="text-sm font-bold text-gray-700">Upper-Middle</p>
+                        <p className="text-xs text-gray-600">60-80</p>
+                      </div>
+                      <div className={`p-3 rounded-lg ${indiaResult.income_level === 'High' ? 'bg-green-100 border-2 border-green-500' : 'bg-gray-100'}`}>
+                        <p className="text-sm font-bold text-gray-700">High</p>
+                        <p className="text-xs text-gray-600">80-100</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* India Disclaimer */}
+                <div className="mt-6 bg-orange-50 border border-orange-300 rounded-lg p-4">
+                  <p className="text-sm text-orange-900">
+                    <strong>Important:</strong> {indiaResult.disclaimer}
+                  </p>
+                  <p className="text-xs text-orange-800 mt-2">
+                    Features used: Literacy rate, worker participation, urban ratio, household size, asset score, infrastructure access (electricity, sanitation, water), and nighttime light intensity.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Comparison Results */}
             {comparison && (
